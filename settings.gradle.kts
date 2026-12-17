@@ -71,6 +71,8 @@ include(":core:asf")
 
 include(":core:common")
 
+include(":core:ffmpeg")
+
 include(":core:data:api")
 
 include(":core:data:impl")
