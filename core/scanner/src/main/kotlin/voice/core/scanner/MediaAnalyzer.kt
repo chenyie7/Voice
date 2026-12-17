@@ -16,6 +16,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.withTimeout
+import voice.core.asf.metadataMediaSourceFactory
 import voice.core.documentfile.CachedDocumentFile
 import voice.core.documentfile.nameWithoutExtension
 import voice.core.logging.api.Logger
@@ -96,16 +97,20 @@ internal class MediaAnalyzer(
     builder.chapters += chapters
   }
 
-  // platform: Keep the retriever's default MediaSourceFactory: its extractor flags are tuned for
-  // metadata retrieval, e.g. skipping the MP4 sample table and estimating the duration of raw AAC
-  // files. A single retriever prepares the file once for both the duration and the track groups.
+  // platform: Keep the retriever's default flags: they are tuned for metadata retrieval, e.g.
+  // skipping the MP4 sample table and estimating the duration of raw AAC files.
+  // metadataMediaSourceFactory keeps the same flags and adds the ASF extractor. A single retriever
+  // prepares the file once for both the duration and the track groups.
   private suspend fun retrieveDurationAndTrackGroups(uri: Uri): Pair<Duration, TrackGroupArray>? {
     return try {
-      MetadataRetriever.Builder(context, MediaItem.fromUri(uri)).build().use {
-        withTimeout(metadataRetrievalTimeout) {
-          it.retrieveDurationUs().await().microseconds to it.retrieveTrackGroups().await()
+      MetadataRetriever.Builder(context, MediaItem.fromUri(uri))
+        .setMediaSourceFactory(metadataMediaSourceFactory(context))
+        .build()
+        .use {
+          withTimeout(metadataRetrievalTimeout) {
+            it.retrieveDurationUs().await().microseconds to it.retrieveTrackGroups().await()
+          }
         }
-      }
     } catch (e: Exception) {
       if (e is CancellationException) currentCoroutineContext().ensureActive()
       Logger.w(e, "Error retrieving metadata")

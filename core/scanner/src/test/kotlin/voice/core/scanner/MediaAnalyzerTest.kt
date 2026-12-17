@@ -70,6 +70,18 @@ internal class MediaAnalyzerTest {
   }
 
   @Test
+  fun wma() {
+    val metadata = assertNotNull(parse("wma_metadata.wma"))
+
+    assertWithinPercentage(3_000L, metadata.duration, 0.1)
+    assertEquals(expected = "wma_metadata", actual = metadata.fileName)
+    assertEquals(expected = "WMA Test", actual = metadata.title)
+    assertEquals(expected = "Voice Test", actual = metadata.artist)
+    assertEquals(expected = "WMA Album", actual = metadata.album)
+    assertEquals(expected = "Audiobook", actual = metadata.genre)
+  }
+
+  @Test
   fun ogg() {
     val metadata = assertNotNull(parse("auphonic_chapters_demo.ogg"))
 

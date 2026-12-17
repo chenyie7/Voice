@@ -29,6 +29,11 @@ class BookFinderTest {
   }
 
   @Test
+  fun `a folder with wma files is one book`() = runTest {
+    assertBooks(folder("01.wma", "02.wma"), Found(""))
+  }
+
+  @Test
   fun `a folder with CD 1 and CD 2 is one book`() = runTest {
     assertBooks(folder("CD 1/01.mp3", "CD 2/01.mp3"), Found(""))
   }

@@ -29,6 +29,7 @@ private val supportedAudioFormats =
     "rtx",
     "wav",
     "webm",
+    "wma",
     "xmf",
   )
 

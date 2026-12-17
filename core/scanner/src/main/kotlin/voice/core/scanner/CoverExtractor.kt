@@ -16,6 +16,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.withTimeout
+import voice.core.asf.metadataMediaSourceFactory
 import voice.core.logging.api.Logger
 import voice.core.scanner.matroska.MatroskaCoverExtractor
 
@@ -81,9 +82,12 @@ internal class CoverExtractor(
 
   private suspend fun retrieveMetadata(uri: Uri): TrackGroupArray? {
     return try {
-      MetadataRetriever.Builder(context, MediaItem.fromUri(uri)).build().use {
-        withTimeout(metadataRetrievalTimeout) { it.retrieveTrackGroups().await() }
-      }
+      MetadataRetriever.Builder(context, MediaItem.fromUri(uri))
+        .setMediaSourceFactory(metadataMediaSourceFactory(context))
+        .build()
+        .use {
+          withTimeout(metadataRetrievalTimeout) { it.retrieveTrackGroups().await() }
+        }
     } catch (e: Exception) {
       if (e is CancellationException) currentCoroutineContext().ensureActive()
       Logger.w(e, "Can't read the embedded cover")
