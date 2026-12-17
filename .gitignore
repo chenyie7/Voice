@@ -4,6 +4,7 @@
 *.log
 .DS_Store
 .gradle/
+.cxx/
 .transifexrc
 /.kotlin
 artifacts
