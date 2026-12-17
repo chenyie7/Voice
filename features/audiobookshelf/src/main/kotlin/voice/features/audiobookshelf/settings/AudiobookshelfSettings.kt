@@ -682,6 +682,12 @@ private fun DownloadRow(
                   }
               }
             is BookDownloadState.Downloaded -> Formatter.formatShortFileSize(context, state.bytes)
+            is BookDownloadState.PartiallyDownloaded ->
+              stringResource(
+                StringsR.string.book_download_partial,
+                state.downloadedChapters,
+                state.totalChapters,
+              )
             BookDownloadState.Failed ->
               stringResource(
                 if (needsSdCard) StringsR.string.book_download_needs_sd_card

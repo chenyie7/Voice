@@ -155,6 +155,8 @@
     <string name="book.download.action">Download</string>
     <!-- Shown when the download of a server book stopped with an error: in the book actions sheet, in the downloads in the settings and in a notification. -->
     <string name="book.download.failed">The download didn\'t finish</string>
+    <!-- Shown when only some files of a server book are downloaded. %1$d is the number of downloaded files, %2$d the number of all files. -->
+    <string name="book.download.partial">%1$d of %2$d files downloaded</string>
     <!-- Shown when a server book can't download because downloads go to the SD card and the card isn't in the phone. -->
     <string name="book.download.needs_sd_card">Insert the SD card to download</string>
     <!-- How far the download of a server book got. %1$s is the size downloaded so far, %2$s the size of the whole book, like "120 MB of 300 MB". -->

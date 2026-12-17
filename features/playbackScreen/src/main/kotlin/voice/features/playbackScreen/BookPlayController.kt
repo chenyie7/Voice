@@ -111,11 +111,14 @@ fun BookPlayScreen(bookId: BookId) {
         )
       }
       is BookPlayDialogViewState.SelectChapterDialog -> {
+        val chapterDownloads = viewModel.chapterDownloadStates()
         ChapterSheet(
           dialogState = dialogState,
           currentChapterNumber = viewState.chapterNumber,
           playing = viewState.playing,
+          chapterDownloads = chapterDownloads,
           onChapterClick = viewModel::onChapterClick,
+          onChapterDownloadClick = viewModel::onChapterDownloadClick,
           onDismiss = viewModel::dismissDialog,
         )
       }

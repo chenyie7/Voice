@@ -34,7 +34,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.yield
 import voice.core.analytics.api.Analytics
+import voice.core.audiobookshelf.ServerDownloads
 import voice.core.audiobookshelf.ServerLibrary
+import voice.core.audiobookshelf.download.ChapterDownloadState
 import voice.core.common.DispatcherProvider
 import voice.core.data.Book
 import voice.core.data.BookContent
@@ -137,6 +139,10 @@ class BookPlayViewModelTest {
     mockk<ServerLibrary>(relaxUnitFun = true) {
       every { unavailableBooks } returns flowOf(emptySet())
     }
+  private val serverDownloads =
+    mockk<ServerDownloads>(relaxUnitFun = true) {
+      every { chapterStates(any()) } returns flowOf(emptyMap())
+    }
   private val bookmarkRepository =
     mockk<BookmarkRepo> {
       coEvery { addBookmarkAtBookPosition(book, any()) } returns
@@ -175,6 +181,7 @@ class BookPlayViewModelTest {
       historyRecorder = historyRecorder,
       clock = clock,
       serverLibrary = serverLibrary,
+      serverDownloads = serverDownloads,
       lastPlaybackSpeedStore = LastPlaybackSpeedStore(MemoryDataStore(1F)),
       playerTimesStore = PlayerTimesStore(MemoryDataStore(PlayerTimes())),
       analytics = analytics,
@@ -406,6 +413,20 @@ class BookPlayViewModelTest {
       actual = dialogState.items,
     )
   }
+
+  @Test
+  fun `a chapter download click downloads a missing chapter and removes a downloaded one`() =
+    scope.runTest {
+      val chapterId = ChapterId("abs://item/1/track/1/a")
+
+      viewModel.onChapterDownloadClick(chapterId, ChapterDownloadState.NotDownloaded)
+      runCurrent()
+      coVerify { serverDownloads.downloadChapter(book.id, chapterId) }
+
+      viewModel.onChapterDownloadClick(chapterId, ChapterDownloadState.Downloaded)
+      runCurrent()
+      coVerify { serverDownloads.removeChapter(book.id, chapterId) }
+    }
 
   @Test
   fun onChapterClickSetsPositionAndDismissesDialog() = scope.runTest {
@@ -1131,6 +1152,7 @@ class BookPlayViewModelTest {
         mockk {
           every { this@mockk.unavailableBooks } returns flowOf(unavailableBooks)
         },
+      serverDownloads = serverDownloads,
       lastPlaybackSpeedStore = LastPlaybackSpeedStore(MemoryDataStore(lastPlaybackSpeed)),
       playerTimesStore = PlayerTimesStore(playerTimes),
       analytics = analytics,

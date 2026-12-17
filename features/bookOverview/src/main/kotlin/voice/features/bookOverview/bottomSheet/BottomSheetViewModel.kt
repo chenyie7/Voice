@@ -200,4 +200,6 @@ private fun BookDownloadState.items(): List<BottomSheetItem> =
     BookDownloadState.Failed ->
       listOf(BottomSheetItem.RetryDownload, BottomSheetItem.RemoveDownload)
     is BookDownloadState.Downloaded -> listOf(BottomSheetItem.RemoveDownload)
+    is BookDownloadState.PartiallyDownloaded ->
+      listOf(BottomSheetItem.Download, BottomSheetItem.RemoveDownload)
   }

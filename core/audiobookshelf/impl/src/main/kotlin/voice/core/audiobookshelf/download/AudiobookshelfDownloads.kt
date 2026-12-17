@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -38,6 +39,8 @@ import kotlinx.coroutines.withContext
 import voice.core.audiobookshelf.ServerDownloads
 import voice.core.audiobookshelf.account.PreferencesStore
 import voice.core.data.BookId
+import voice.core.data.Chapter
+import voice.core.data.ChapterId
 import voice.core.data.isRemote
 import voice.core.data.repo.BookRepository
 import voice.core.logging.api.Logger
@@ -197,6 +200,25 @@ internal constructor(
   override val states: Flow<Map<BookId, BookDownloadState>> =
     known.map { tracked -> tracked.mapValues { it.value.state } }.distinctUntilChanged()
 
+  override fun chapterStates(bookId: BookId): Flow<Map<ChapterId, ChapterDownloadState>> {
+    if (!bookId.isRemote) return flowOf(emptyMap())
+    return combine(
+        bookRepository.flow(bookId).filterNotNull(),
+        initialized,
+        present,
+      ) { book, initialized, files ->
+        if (!initialized) return@combine emptyMap()
+        book.chapters.associate { chapter ->
+          chapter.id to
+            chapterDownloadState(
+              chapter = chapter,
+              file = files[chapter.id.value]?.takeUnless { it.state == Download.STATE_REMOVING },
+            )
+        }
+      }
+      .distinctUntilChanged()
+  }
+
   override val books: Flow<List<BookDownload>> =
     known
       .map { tracked ->
@@ -239,6 +261,7 @@ internal constructor(
         files.first { it.isEmpty() }
         notifications.cancelResults()
       }
+      preferencesStore.updateData { it.copy(fullDownloadBooks = emptySet()) }
     } else if (source.canonicalFile != target.canonicalFile) {
       if (!media.moveCache(source, target, current.downloadFolderUid)) return false
     }
@@ -262,6 +285,7 @@ internal constructor(
   }
 
   override suspend fun download(bookId: BookId) {
+    if (!bookId.isRemote) return
     if (storage.first().sdCardMissing) {
       val book = bookRepository.get(bookId) ?: return
       refused.update { refused ->
@@ -271,7 +295,29 @@ internal constructor(
       return
     }
     refused.value = emptyMap()
+    setFullDownload(bookId, full = true)
     if (addMissingFiles(bookId)) startService()
+  }
+
+  override suspend fun downloadChapter(bookId: BookId, chapterId: ChapterId) {
+    if (!bookId.isRemote) return
+    if (storage.first().sdCardMissing) {
+      refused.update { refused ->
+        refused + (chapterId.value to FileDownload(bookId, Download.STATE_FAILED, 0))
+      }
+      return
+    }
+    refused.update { it - chapterId.value }
+    val book = bookRepository.get(bookId) ?: return
+    val chapter = book.chapters.firstOrNull { it.id == chapterId } ?: return
+    val added =
+      withContext(Dispatchers.Main) {
+        addChapterRequest(bookId, chapter)
+      }
+    if (added) {
+      notifications.cancelResult(bookId)
+      startService()
+    }
   }
 
   override suspend fun remove(bookId: BookId) {
@@ -287,6 +333,17 @@ internal constructor(
         .forEach { downloadManager.removeDownload(it) }
     }
     bookIds.forEach(notifications::cancelResult)
+    val removed = bookIds.mapTo(mutableSetOf()) { it.value }
+    preferencesStore.updateData { it.copy(fullDownloadBooks = it.fullDownloadBooks - removed) }
+  }
+
+  override suspend fun removeChapter(bookId: BookId, chapterId: ChapterId) {
+    refused.update { it - chapterId.value }
+    withContext(Dispatchers.Main) {
+      downloadManager.removeDownload(chapterId.value)
+    }
+    notifications.cancelResult(bookId)
+    setFullDownload(bookId, full = false)
   }
 
   override suspend fun removeAll() {
@@ -295,6 +352,7 @@ internal constructor(
       downloadManager.removeAllDownloads()
     }
     notifications.cancelResults()
+    preferencesStore.updateData { it.copy(fullDownloadBooks = emptySet()) }
   }
 
   internal suspend fun reconcile() {
@@ -303,16 +361,16 @@ internal constructor(
     val books = bookRepository.all().filter { it.id.isRemote }
     val current = books.flatMap { book -> book.chapters.map { it.id.value } }.toSet()
     val present = files.value
-    // guard: by its book, as the server can replace all files of a book at once
-    val downloadedBooks =
-      present.values.filter { it.state != Download.STATE_REMOVING }.mapNotNull { it.bookId }.toSet()
     withContext(Dispatchers.Main) {
       (present.keys - current).forEach { downloadManager.removeDownload(it) }
     }
+    // guard: only a book that was fully downloaded gets the files the server replaced; a single
+    // chapter stays a single chapter
+    val fullDownloadBooks = preferencesStore.data.first().fullDownloadBooks
     val added =
       books
         .filter { book ->
-          book.id in downloadedBooks && book.chapters.any { present[it.id.value] == null }
+          book.id.value in fullDownloadBooks && book.chapters.any { present[it.id.value] == null }
         }
         .map { addMissingFiles(it.id) }
     if (added.any { it } && appVisible) startService()
@@ -364,15 +422,31 @@ internal constructor(
     return withContext(Dispatchers.Main) {
       val present = files.value
       val missing = book.chapters.filter { present[it.id.value]?.state != Download.STATE_COMPLETED }
-      missing.forEach { chapter ->
-        val request =
-          DownloadRequest.Builder(chapter.id.value, chapter.id.value.toUri())
-            .setData(bookId.value.encodeToByteArray())
-            .build()
-        downloadManager.addDownload(request)
-      }
+      val added = missing.map { chapter -> addChapterRequest(bookId, chapter) }.any { it }
       notifications.cancelResult(bookId)
-      missing.isNotEmpty()
+      added
+    }
+  }
+
+  private fun addChapterRequest(bookId: BookId, chapter: Chapter): Boolean {
+    if (files.value[chapter.id.value]?.state == Download.STATE_COMPLETED) return false
+    val request =
+      DownloadRequest.Builder(chapter.id.value, chapter.id.value.toUri())
+        .setData(bookId.value.encodeToByteArray())
+        .build()
+    downloadManager.addDownload(request)
+    return true
+  }
+
+  private suspend fun setFullDownload(bookId: BookId, full: Boolean) {
+    preferencesStore.updateData { preferences ->
+      val books =
+        if (full) {
+          preferences.fullDownloadBooks + bookId.value
+        } else {
+          preferences.fullDownloadBooks - bookId.value
+        }
+      preferences.copy(fullDownloadBooks = books)
     }
   }
 
@@ -403,6 +477,7 @@ internal constructor(
             BookDownloadState.Failed ->
               if (wasDownloading && !appVisible) notifications.failed(download.book)
             is BookDownloadState.Downloading,
+            is BookDownloadState.PartiallyDownloaded,
             BookDownloadState.NotDownloaded -> Unit
           }
         }

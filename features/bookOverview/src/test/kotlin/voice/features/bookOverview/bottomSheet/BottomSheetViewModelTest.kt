@@ -214,6 +214,31 @@ class BottomSheetViewModelTest {
     }
 
   @Test
+  fun `a partially downloaded book offers to download the rest or remove it`() =
+    runTest(dispatcher) {
+      downloadStates.value =
+        mapOf(
+          serverBook.id to
+            BookDownloadState.PartiallyDownloaded(
+              bytes = 100,
+              downloadedChapters = 1,
+              totalChapters = 3,
+            ),
+        )
+
+      viewModel(bookId = serverBook.id).test {
+        assertEquals(
+          listOf(
+            BottomSheetItem.Edit,
+            BottomSheetItem.Download,
+            BottomSheetItem.RemoveDownload,
+          ),
+          awaitLoaded().items,
+        )
+      }
+    }
+
+  @Test
   fun `with the SD card chosen and pulled a new download fails with insert the SD card`() =
     runTest(dispatcher) {
       storage.value = DownloadStorageState(DownloadStorage.SdCard, sdCardPresent = false)

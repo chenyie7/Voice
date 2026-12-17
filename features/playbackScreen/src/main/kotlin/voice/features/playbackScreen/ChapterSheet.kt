@@ -16,7 +16,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -31,13 +34,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import voice.core.audiobookshelf.download.ChapterDownloadState
+import voice.core.data.ChapterId
 import voice.core.strings.R as StringsR
 import voice.core.ui.NowPlayingBars
+import voice.core.ui.R as UiR
 import voice.core.ui.bookText
 import voice.core.ui.segmentedShape
 
@@ -46,7 +53,9 @@ internal fun ChapterSheet(
   dialogState: BookPlayDialogViewState.SelectChapterDialog,
   currentChapterNumber: Int,
   playing: Boolean,
+  chapterDownloads: Map<ChapterId, ChapterDownloadState> = emptyMap(),
   onChapterClick: (number: Int) -> Unit,
+  onChapterDownloadClick: (ChapterId, ChapterDownloadState) -> Unit = { _, _ -> },
   onDismiss: () -> Unit,
 ) {
   val items = dialogState.items
@@ -83,13 +92,23 @@ internal fun ChapterSheet(
       verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
       itemsIndexed(items, key = { _, item -> item.number }) { index, chapter ->
+        val chapterId = chapter.chapterId
+        val download = chapterId?.let { id ->
+          chapterDownloads[id] ?: ChapterDownloadState.NotDownloaded
+        }
         ChapterItem(
           chapter = chapter,
           active = index == selectedIndex,
           played = selectedIndex >= 0 && index < selectedIndex,
           playing = playing,
+          download = download,
           shape = segmentedShape(index = index, count = items.size),
           onClick = { onChapterClick(chapter.number) },
+          onDownloadClick = {
+            if (chapterId != null && download != null) {
+              onChapterDownloadClick(chapterId, download)
+            }
+          },
         )
       }
     }
@@ -102,8 +121,10 @@ private fun ChapterItem(
   active: Boolean,
   played: Boolean,
   playing: Boolean,
+  download: ChapterDownloadState?,
   shape: Shape,
   onClick: () -> Unit,
+  onDownloadClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val colors = MaterialTheme.colorScheme
@@ -160,6 +181,62 @@ private fun ChapterItem(
         style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
         color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
       )
+      if (download != null) {
+        Spacer(Modifier.width(4.dp))
+        ChapterDownloadButton(state = download, active = active, onClick = onDownloadClick)
+      }
     }
+  }
+}
+
+@Composable
+private fun ChapterDownloadButton(
+  state: ChapterDownloadState,
+  active: Boolean,
+  onClick: () -> Unit,
+) {
+  val colors = MaterialTheme.colorScheme
+  val stopDescription = stringResource(StringsR.string.book_download_stop)
+  when (state) {
+    ChapterDownloadState.NotDownloaded ->
+      IconButton(onClick = onClick) {
+        Icon(
+          painter = painterResource(UiR.drawable.ic_download),
+          contentDescription = stringResource(StringsR.string.book_download_action),
+          tint = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        )
+      }
+    is ChapterDownloadState.Downloading ->
+      IconButton(
+        onClick = onClick,
+        modifier =
+          Modifier.semantics {
+            contentDescription = stopDescription
+          },
+      ) {
+        CircularProgressIndicator(
+          progress = { state.progress },
+          modifier = Modifier.size(22.dp),
+          strokeWidth = 2.5.dp,
+          trackColor = colors.surfaceContainerHighest,
+          color = if (active) colors.onPrimaryContainer else colors.primary,
+        )
+      }
+    ChapterDownloadState.Downloaded ->
+      IconButton(onClick = onClick) {
+        Icon(
+          painter = painterResource(UiR.drawable.ic_download_done),
+          contentDescription = stringResource(StringsR.string.book_download_remove),
+          tint = if (active) colors.onPrimaryContainer else colors.primary,
+        )
+      }
+    ChapterDownloadState.Failed ->
+      IconButton(onClick = onClick) {
+        Icon(
+          painter = painterResource(UiR.drawable.ic_replay),
+          contentDescription = stringResource(StringsR.string.book_download_retry),
+          tint = if (active) colors.onPrimaryContainer else colors.error,
+        )
+      }
   }
 }

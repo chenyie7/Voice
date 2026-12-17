@@ -14,6 +14,12 @@ public sealed interface BookDownloadState {
 
   public data class Downloaded(val bytes: Long) : BookDownloadState
 
+  public data class PartiallyDownloaded(
+    val bytes: Long,
+    val downloadedChapters: Int,
+    val totalChapters: Int,
+  ) : BookDownloadState
+
   public data object Failed : BookDownloadState
 }
 

@@ -591,7 +591,15 @@ private fun BottomSheetItem.supportingText(
   val context = LocalContext.current
   return when (this) {
     BottomSheetItem.Download ->
-      bookSize.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(context, it) }
+      when (download) {
+        is BookDownloadState.PartiallyDownloaded ->
+          stringResource(
+            StringsR.string.book_download_partial,
+            download.downloadedChapters,
+            download.totalChapters,
+          )
+        else -> bookSize.takeIf { it > 0 }?.let { Formatter.formatShortFileSize(context, it) }
+      }
     BottomSheetItem.StopDownload -> {
       val downloading = download as? BookDownloadState.Downloading ?: return null
       when (downloading.waitingFor) {

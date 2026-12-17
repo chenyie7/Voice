@@ -84,12 +84,51 @@ class BookDownloadStateTest {
   }
 
   @Test
-  fun `a new file on the server makes a downloaded book download again`() {
+  fun `a file that is not downloaded leaves the book partially downloaded`() {
     val files = mapOf(first.id.value to file(Download.STATE_COMPLETED, bytes = 100))
 
     val state = bookDownloadState(listOf(first, second), files, waitingFor = null)
 
-    assertEquals(BookDownloadState.Downloading(0.25F, 100, 400, waitingFor = null), state)
+    assertEquals(
+      BookDownloadState.PartiallyDownloaded(bytes = 100, downloadedChapters = 1, totalChapters = 2),
+      state,
+    )
+  }
+
+  @Test
+  fun `a chapter is downloaded when its file is complete`() {
+    val file = file(Download.STATE_COMPLETED, bytes = 100)
+
+    assertEquals(ChapterDownloadState.Downloaded, chapterDownloadState(first, file))
+  }
+
+  @Test
+  fun `a chapter without a download is not downloaded`() {
+    assertEquals(ChapterDownloadState.NotDownloaded, chapterDownloadState(first, null))
+  }
+
+  @Test
+  fun `a chapter shows the progress of its own file`() {
+    val file = file(Download.STATE_DOWNLOADING, bytes = 50)
+
+    assertEquals(
+      ChapterDownloadState.Downloading(progress = 0.5F),
+      chapterDownloadState(first, file),
+    )
+  }
+
+  @Test
+  fun `a failed chapter can download again`() {
+    val file = file(Download.STATE_FAILED, bytes = 10)
+
+    assertEquals(ChapterDownloadState.Failed, chapterDownloadState(first, file))
+  }
+
+  @Test
+  fun `a removed chapter counts as not downloaded`() {
+    val file = file(Download.STATE_REMOVING, bytes = 100)
+
+    assertEquals(ChapterDownloadState.NotDownloaded, chapterDownloadState(first, file))
   }
 
   @Test

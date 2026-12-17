@@ -3,6 +3,7 @@ package voice.features.playbackScreen
 import androidx.compose.runtime.Immutable
 import kotlin.time.Duration
 import voice.core.data.BookId
+import voice.core.data.ChapterId
 import voice.core.playback.misc.Decibel
 
 @Immutable
@@ -88,6 +89,7 @@ internal sealed interface BookPlayDialogViewState {
       val number: Int,
       val name: String?,
       val time: String,
+      val chapterId: ChapterId? = null,
     )
   }
 

@@ -8,7 +8,9 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.test.Test
@@ -19,6 +21,8 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import voice.core.audiobookshelf.download.ChapterDownloadState
+import voice.core.data.ChapterId
 import voice.core.ui.VoiceTheme
 import voice.features.playbackScreen.BookPlayDialogViewState.SelectChapterDialog
 import voice.features.playbackScreen.ChapterSheet
@@ -75,6 +79,84 @@ class ChapterSheetTest {
 
     val layout = compose.onNodeWithText("Arrival", useUnmergedTree = true).textLayout()
     assertEquals(1, layout.lineCount)
+  }
+
+  @Test
+  fun `chapter list shows the download state and reports a click`() {
+    val chapterId = ChapterId("abs://item/1/track/1/a")
+    val clicked = mutableListOf<Pair<ChapterId, ChapterDownloadState>>()
+    compose.setContent {
+      VoiceTheme {
+        ChapterSheet(
+          dialogState =
+            SelectChapterDialog(
+              listOf(
+                SelectChapterDialog.ItemViewState(
+                  number = 1,
+                  name = "Arrival",
+                  time = "0:00",
+                  chapterId = chapterId,
+                ),
+              ),
+            ),
+          currentChapterNumber = 1,
+          playing = false,
+          chapterDownloads = mapOf(chapterId to ChapterDownloadState.NotDownloaded),
+          onChapterClick = {},
+          onChapterDownloadClick = { id, state -> clicked += id to state },
+          onDismiss = {},
+        )
+      }
+    }
+
+    compose.onNodeWithContentDescription("Download").assertExists().performClick()
+
+    assertEquals(
+      listOf<Pair<ChapterId, ChapterDownloadState>>(
+        chapterId to ChapterDownloadState.NotDownloaded,
+      ),
+      clicked,
+    )
+  }
+
+  @Test
+  fun `chapter list shows all download states`() {
+    val ids = List(4) { ChapterId("abs://item/1/track/${it + 1}/a") }
+    val states =
+      listOf(
+        ChapterDownloadState.NotDownloaded,
+        ChapterDownloadState.Downloading(0.5F),
+        ChapterDownloadState.Downloaded,
+        ChapterDownloadState.Failed,
+      )
+    compose.setContent {
+      VoiceTheme {
+        ChapterSheet(
+          dialogState =
+            SelectChapterDialog(
+              ids.mapIndexed { index, id ->
+                SelectChapterDialog.ItemViewState(
+                  number = index + 1,
+                  name = "Chapter ${index + 1}",
+                  time = "0:00",
+                  chapterId = id,
+                )
+              },
+            ),
+          currentChapterNumber = 1,
+          playing = false,
+          chapterDownloads = ids.zip(states).toMap(),
+          onChapterClick = {},
+          onChapterDownloadClick = { _, _ -> },
+          onDismiss = {},
+        )
+      }
+    }
+
+    compose.onNodeWithContentDescription("Download").assertExists()
+    compose.onNodeWithContentDescription("Stop download").assertExists()
+    compose.onNodeWithContentDescription("Remove download").assertExists()
+    compose.onNodeWithContentDescription("Download again").assertExists()
   }
 
   private fun showChapter(name: String) {

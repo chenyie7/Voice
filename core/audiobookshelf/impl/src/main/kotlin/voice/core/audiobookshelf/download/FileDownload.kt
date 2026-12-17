@@ -16,6 +16,26 @@ internal data class FileDownload(
   val bytesDownloaded: Long,
 )
 
+internal fun chapterDownloadState(
+  chapter: Chapter,
+  file: FileDownload?,
+): ChapterDownloadState =
+  when {
+    file == null -> ChapterDownloadState.NotDownloaded
+    file.state == Download.STATE_COMPLETED -> ChapterDownloadState.Downloaded
+    file.state == Download.STATE_FAILED -> ChapterDownloadState.Failed
+    file.state.isActive() || file.state == Download.STATE_STOPPED ->
+      ChapterDownloadState.Downloading(
+        progress =
+          if (chapter.fileSize > 0) {
+            (file.bytesDownloaded.toFloat() / chapter.fileSize).coerceIn(0F, 1F)
+          } else {
+            0F
+          },
+      )
+    else -> ChapterDownloadState.NotDownloaded
+  }
+
 internal fun bookDownloadState(
   chapters: List<Chapter>,
   files: Map<String, FileDownload>,
@@ -32,6 +52,14 @@ internal fun bookDownloadState(
   val active = tracked.any { (_, file) -> file != null && file.state.isActive() }
   if (!active && tracked.any { it.second?.state == Download.STATE_FAILED })
     return BookDownloadState.Failed
+  val completed = tracked.mapNotNull { it.second }.filter { it.state == Download.STATE_COMPLETED }
+  if (!active && completed.isNotEmpty()) {
+    return BookDownloadState.PartiallyDownloaded(
+      bytes = completed.sumOf { it.bytesDownloaded },
+      downloadedChapters = completed.size,
+      totalChapters = chapters.size,
+    )
+  }
 
   val downloadedBytes = tracked.sumOf { it.second?.bytesDownloaded ?: 0L }
   val sizesKnown = chapters.all { it.fileSize > 0 }

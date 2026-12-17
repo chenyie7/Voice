@@ -41,6 +41,7 @@ internal data class Preferences(
   val downloadStorage: DownloadStorage = DownloadStorage.Phone,
   val customDownloadFolder: String? = null,
   val downloadFolderUid: Long? = null,
+  val fullDownloadBooks: Set<String> = emptySet(),
 )
 
 /**

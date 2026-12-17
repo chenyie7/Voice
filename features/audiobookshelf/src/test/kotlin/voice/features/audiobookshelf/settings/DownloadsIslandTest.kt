@@ -49,6 +49,16 @@ class DownloadsIslandTest {
   }
 
   @Test
+  fun `a partially downloaded book shows how many files are downloaded`() {
+    setContent(
+      DownloadStorageState(DownloadStorage.Phone, sdCardPresent = true),
+      BookDownloadState.PartiallyDownloaded(bytes = 100, downloadedChapters = 2, totalChapters = 5),
+    )
+
+    compose.onNodeWithText("2 of 5 files downloaded").assertExists()
+  }
+
+  @Test
   fun `with the SD card chosen and pulled a failed download says to insert the SD card`() {
     setContent(
       DownloadStorageState(DownloadStorage.SdCard, sdCardPresent = false),

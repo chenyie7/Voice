@@ -27,17 +27,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import voice.core.analytics.api.Analytics
+import voice.core.audiobookshelf.ServerDownloads
 import voice.core.audiobookshelf.ServerLibrary
+import voice.core.audiobookshelf.download.ChapterDownloadState
 import voice.core.common.DispatcherProvider
 import voice.core.common.MainScope
 import voice.core.data.Book
 import voice.core.data.BookCategory
 import voice.core.data.BookId
 import voice.core.data.Bookmark
+import voice.core.data.ChapterId
 import voice.core.data.ListeningEvent
 import voice.core.data.category
 import voice.core.data.displayName
 import voice.core.data.durationMs
+import voice.core.data.isRemote
 import voice.core.data.markForPosition
 import voice.core.data.nextInSeries
 import voice.core.data.repo.BookRepository
@@ -85,6 +89,7 @@ class BookPlayViewModel(
   private val historyRecorder: ListeningHistoryRecorder,
   private val clock: Clock,
   private val serverLibrary: ServerLibrary,
+  private val serverDownloads: ServerDownloads,
   private val lastPlaybackSpeedStore: LastPlaybackSpeedStore,
   private val playerTimesStore: PlayerTimesStore,
   private val analytics: Analytics,
@@ -99,6 +104,13 @@ class BookPlayViewModel(
 
   internal val dialogState: State<BookPlayDialogViewState?>
     field = mutableStateOf<BookPlayDialogViewState?>(null)
+
+  @Composable
+  internal fun chapterDownloadStates(): Map<ChapterId, ChapterDownloadState> {
+    return remember(bookId) { serverDownloads.chapterStates(bookId) }
+      .collectAsState(initial = emptyMap())
+      .value
+  }
 
   init {
     // product: a playing book goes on, only an idle player switches to the opened book
@@ -399,6 +411,7 @@ class BookPlayViewModel(
                   number = number,
                   name = chapterMark.displayName(number, chapterCount),
                   time = formatTime(previousChapters.sumOf { it.duration } + chapterMark.startMs),
+                  chapterId = chapter.id.takeIf { bookId.isRemote && markIndex == 0 },
                 )
               }
             },
@@ -420,6 +433,17 @@ class BookPlayViewModel(
             return@inOrder
           }
         }
+      }
+    }
+  }
+
+  fun onChapterDownloadClick(chapterId: ChapterId, state: ChapterDownloadState) {
+    scope.launch {
+      when (state) {
+        ChapterDownloadState.NotDownloaded,
+        ChapterDownloadState.Failed -> serverDownloads.downloadChapter(bookId, chapterId)
+        is ChapterDownloadState.Downloading,
+        ChapterDownloadState.Downloaded -> serverDownloads.removeChapter(bookId, chapterId)
       }
     }
   }
