@@ -42,6 +42,7 @@ class DownloadStorageTest {
       every { books } returns this@DownloadStorageTest.books
       every { usedBytes } returns this@DownloadStorageTest.usedBytes
       every { downloadOverMobileData } returns flowOf(false)
+      coEvery { setStorage(any(), any()) } returns true
     }
   private val serverAccount =
     mockk<ServerAccount> {
@@ -72,8 +73,56 @@ class DownloadStorageTest {
     )
 
   @Test
-  fun `a phone without an SD card offers no choice`() = scope.runTest {
-    assertNull(viewState().storage)
+  fun `a phone without an SD card still shows where downloads go`() = scope.runTest {
+    assertEquals(
+      DownloadStorageState(DownloadStorage.Phone, sdCardPresent = false),
+      viewState().storage,
+    )
+  }
+
+  @Test
+  fun `choosing a custom folder without downloads applies at once`() = scope.runTest {
+    viewModel.onCustomFolderSelect("/storage/emulated/0/Voice")
+    runCurrent()
+
+    coVerify {
+      val _ = downloads.setStorage(DownloadStorage.Custom, "/storage/emulated/0/Voice")
+    }
+    assertNull(viewState().confirmStorage)
+  }
+
+  @Test
+  fun `choosing a custom folder with downloads asks first and moves them after switch`() =
+    scope.runTest {
+      books.value = List(3) { download(it, BookDownloadState.Downloaded(bytes = 100)) }
+
+      viewModel.onCustomFolderSelect("/storage/emulated/0/Voice")
+      runCurrent()
+      assertEquals(
+        StorageChange(DownloadStorage.Custom, "/storage/emulated/0/Voice"),
+        viewState().confirmStorage,
+      )
+      coVerify(exactly = 0) {
+        val _ = downloads.setStorage(any(), any())
+      }
+
+      viewModel.onConfirmStorage()
+      runCurrent()
+
+      coVerify {
+        val _ = downloads.setStorage(DownloadStorage.Custom, "/storage/emulated/0/Voice")
+      }
+      assertNull(viewState().confirmStorage)
+    }
+
+  @Test
+  fun `a failed storage switch shows an error`() = scope.runTest {
+    coEvery { downloads.setStorage(any(), any()) } returns false
+
+    viewModel.onCustomFolderSelect("/storage/emulated/0/Voice")
+    runCurrent()
+
+    assertEquals(true, viewState().storageError)
   }
 
   @Test
@@ -93,7 +142,9 @@ class DownloadStorageTest {
     viewModel.onStorageSelect(DownloadStorage.SdCard)
     runCurrent()
 
-    coVerify { downloads.setStorage(DownloadStorage.SdCard) }
+    coVerify {
+      val _ = downloads.setStorage(DownloadStorage.SdCard)
+    }
     assertNull(viewState().confirmStorage)
   }
 
@@ -105,13 +156,17 @@ class DownloadStorageTest {
 
       viewModel.onStorageSelect(DownloadStorage.SdCard)
       runCurrent()
-      assertEquals(DownloadStorage.SdCard, viewState().confirmStorage)
-      coVerify(exactly = 0) { downloads.setStorage(any()) }
+      assertEquals(StorageChange(DownloadStorage.SdCard), viewState().confirmStorage)
+      coVerify(exactly = 0) {
+        val _ = downloads.setStorage(any())
+      }
 
       viewModel.onConfirmStorage()
       runCurrent()
 
-      coVerify { downloads.setStorage(DownloadStorage.SdCard) }
+      coVerify {
+        val _ = downloads.setStorage(DownloadStorage.SdCard)
+      }
       assertNull(viewState().confirmStorage)
     }
 
@@ -126,7 +181,9 @@ class DownloadStorageTest {
     runCurrent()
 
     assertNull(viewState().confirmStorage)
-    coVerify(exactly = 0) { downloads.setStorage(any()) }
+    coVerify(exactly = 0) {
+      val _ = downloads.setStorage(any())
+    }
   }
 
   @Test
@@ -141,11 +198,13 @@ class DownloadStorageTest {
 
       viewModel.onStorageSelect(DownloadStorage.Phone)
       runCurrent()
-      assertEquals(DownloadStorage.Phone, viewState().confirmStorage)
+      assertEquals(StorageChange(DownloadStorage.Phone), viewState().confirmStorage)
       viewModel.onConfirmStorage()
       runCurrent()
 
-      coVerify { downloads.setStorage(DownloadStorage.Phone) }
+      coVerify {
+        val _ = downloads.setStorage(DownloadStorage.Phone)
+      }
     }
 
   @Test
@@ -158,7 +217,9 @@ class DownloadStorageTest {
       viewModel.onDismissStorage()
       runCurrent()
 
-      coVerify(exactly = 0) { downloads.setStorage(any()) }
+      coVerify(exactly = 0) {
+        val _ = downloads.setStorage(any())
+      }
     }
 
   private suspend fun viewState(): AudiobookshelfSettingsViewState {

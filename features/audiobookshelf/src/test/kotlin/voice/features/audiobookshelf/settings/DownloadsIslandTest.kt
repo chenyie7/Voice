@@ -34,6 +34,21 @@ class DownloadsIslandTest {
   }
 
   @Test
+  fun `downloads in a custom folder show the chosen path`() {
+    setContent(
+      DownloadStorageState(
+        DownloadStorage.Custom,
+        sdCardPresent = true,
+        customFolder = "/storage/emulated/0/Download/Voice",
+      ),
+    )
+
+    compose.onNodeWithText("in the chosen folder", substring = true).assertExists()
+    compose.onNodeWithText("/storage/emulated/0/Download/Voice").assertExists()
+    compose.onNodeWithText("Folder").assertExists()
+  }
+
+  @Test
   fun `with the SD card chosen and pulled a failed download says to insert the SD card`() {
     setContent(
       DownloadStorageState(DownloadStorage.SdCard, sdCardPresent = false),
@@ -70,6 +85,7 @@ class DownloadsIslandTest {
           onRetryDownload = {},
           onRemoveDownloads = {},
           onStorageSelect = {},
+          onCustomFolderSelect = {},
         )
       }
     }

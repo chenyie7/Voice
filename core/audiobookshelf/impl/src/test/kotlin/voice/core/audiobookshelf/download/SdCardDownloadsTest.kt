@@ -56,6 +56,7 @@ class SdCardDownloadsTest {
   private val context = ApplicationProvider.getApplicationContext<Context>()
   private val server = MockWebServer()
   private val cardFolder = File(createTempDirectory().toFile(), "audiobookshelf/downloads")
+  private val customFolder = File(createTempDirectory().toFile(), "Voice downloads")
   private val phoneFolder = File(context.noBackupFilesDir, "audiobookshelf/downloads")
   private val cardPresent = MutableStateFlow(true)
   private val sdCard =
@@ -109,6 +110,7 @@ class SdCardDownloadsTest {
   fun tearDown() {
     server.close()
     cardFolder.parentFile!!.parentFile!!.deleteRecursively()
+    customFolder.parentFile!!.deleteRecursively()
     phoneFolder.deleteRecursively()
   }
 
@@ -218,17 +220,94 @@ class SdCardDownloadsTest {
   }
 
   @Test
-  fun `switching to the SD card removes the 3 downloaded books`() {
+  fun `switching to the SD card moves the 3 downloaded books and they play offline`() {
     books.forEach { downloaded(it) }
     start()
     assertEquals(3, await { downloads.states.first { it.size == 3 } }.size)
 
-    await { downloads.setStorage(DownloadStorage.SdCard) }
+    val switched = await { downloads.setStorage(DownloadStorage.SdCard) }
 
-    assertEquals(emptyMap(), await { downloads.states.first() })
+    assertTrue(switched)
+    assertEquals(3, await { downloads.states.first() }.size)
     assertEquals(DownloadStorage.SdCard, preferences.value().downloadStorage)
-    assertTrue(media.cache()!!.keys.isEmpty())
+    assertTrue(cardFolder.walk().any { it.name.endsWith(".exo") })
     assertFalse(phoneFolder.walk().any { it.name.endsWith(".exo") })
+    server.close()
+    books.forEach { assertContentEquals(AUDIO, play(it)) }
+  }
+
+  @Test
+  fun `switching to a custom folder moves the downloads and they play offline`() {
+    downloaded(books[0])
+    start()
+    assertEquals(1, await { downloads.states.first { it.isNotEmpty() } }.size)
+
+    val switched = await { downloads.setStorage(DownloadStorage.Custom, customFolder.absolutePath) }
+
+    assertTrue(switched)
+    assertEquals(DownloadStorage.Custom, preferences.value().downloadStorage)
+    assertEquals(customFolder.absolutePath, preferences.value().customDownloadFolder)
+    assertTrue(customFolder.walk().any { it.name.endsWith(".exo") })
+    assertFalse(phoneFolder.walk().any { it.name.endsWith(".exo") })
+    assertIs<BookDownloadState.Downloaded>(
+      await { downloads.states.first { books[0].id in it } }[books[0].id],
+    )
+    server.close()
+    assertContentEquals(AUDIO, play(books[0]))
+  }
+
+  @Test
+  fun `switching back from a custom folder moves the downloads to the phone`() {
+    downloaded(books[0])
+    start()
+    assertTrue(await { downloads.setStorage(DownloadStorage.Custom, customFolder.absolutePath) })
+
+    val switched = await { downloads.setStorage(DownloadStorage.Phone) }
+
+    assertTrue(switched)
+    assertEquals(DownloadStorage.Phone, preferences.value().downloadStorage)
+    assertTrue(phoneFolder.walk().any { it.name.endsWith(".exo") })
+    assertFalse(customFolder.walk().any { it.name.endsWith(".exo") })
+    server.close()
+    assertContentEquals(AUDIO, play(books[0]))
+  }
+
+  @Test
+  fun `a folder with a copied cache is recognized as the downloads`() {
+    downloaded(books[0])
+    start()
+    assertEquals(1, await { downloads.states.first { it.isNotEmpty() } }.size)
+    media.releaseCaches()
+    phoneFolder.copyRecursively(customFolder, overwrite = true)
+    phoneFolder.deleteRecursively()
+
+    val switched = await { downloads.setStorage(DownloadStorage.Custom, customFolder.absolutePath) }
+
+    assertTrue(switched)
+    assertEquals(DownloadStorage.Custom, preferences.value().downloadStorage)
+    assertIs<BookDownloadState.Downloaded>(
+      await { downloads.states.first { books[0].id in it } }[books[0].id],
+    )
+    server.close()
+    assertContentEquals(AUDIO, play(books[0]))
+  }
+
+  @Test
+  fun `a folder with other files is refused and the downloads stay on the phone`() {
+    downloaded(books[0])
+    start()
+    assertEquals(1, await { downloads.states.first { it.isNotEmpty() } }.size)
+    assertTrue(customFolder.mkdirs())
+    File(customFolder, "notes.txt").writeText("x")
+
+    val switched = await { downloads.setStorage(DownloadStorage.Custom, customFolder.absolutePath) }
+
+    assertFalse(switched)
+    assertEquals(DownloadStorage.Phone, preferences.value().downloadStorage)
+    assertNull(preferences.value().customDownloadFolder)
+    assertTrue(phoneFolder.walk().any { it.name.endsWith(".exo") })
+    server.close()
+    assertContentEquals(AUDIO, play(books[0]))
   }
 
   @Test
@@ -239,7 +318,7 @@ class SdCardDownloadsTest {
       await { downloads.states.first { it.isNotEmpty() } }[books[0].id],
     )
 
-    await { downloads.setStorage(DownloadStorage.SdCard) }
+    val _ = await { downloads.setStorage(DownloadStorage.SdCard) }
 
     assertEquals(emptyMap(), await { downloads.states.first() })
     assertTrue(downloads.downloadManager.currentDownloads.isEmpty())

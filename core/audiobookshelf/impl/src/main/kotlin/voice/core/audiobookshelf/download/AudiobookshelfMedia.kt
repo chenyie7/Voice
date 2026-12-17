@@ -22,12 +22,15 @@ import dev.zacsweers.metro.SingleIn
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import voice.core.audiobookshelf.account.AccountStore
 import voice.core.audiobookshelf.account.PreferencesStore
 import voice.core.audiobookshelf.http.AudiobookshelfHttp
 import voice.core.audiobookshelf.trackRef
+import voice.core.logging.api.Logger
 import voice.core.playback.di.RemoteMediaDataSource
 
 /**
@@ -66,16 +69,58 @@ internal class AudiobookshelfMedia(
 
   // guard: a cache that reads files which are gone drops them from its index, so the downloads
   // would not come back with the SD card
-  fun cache(): SimpleCache? {
-    val folder =
-      when (runBlocking { preferencesStore.data.first() }.downloadStorage) {
-        DownloadStorage.Phone -> phoneFolder
-        DownloadStorage.SdCard -> sdCard.folder()
-      } ?: return null
-    return synchronized(caches) {
-      caches.getOrPut(folder) { SimpleCache(folder, NoOpCacheEvictor(), databaseProvider) }
+  fun folder(
+    storage: DownloadStorage,
+    customFolder: String?,
+  ): File? =
+    when (storage) {
+      DownloadStorage.Phone -> phoneFolder
+      DownloadStorage.SdCard -> sdCard.folder()
+      DownloadStorage.Custom ->
+        customFolder?.let(::File)?.takeIf { folder -> folder.isDirectory || folder.mkdirs() }
     }
+
+  fun cache(): SimpleCache? {
+    val preferences = runBlocking { preferencesStore.data.first() }
+    val folder =
+      folder(preferences.downloadStorage, preferences.customDownloadFolder) ?: return null
+    val cache =
+      synchronized(caches) {
+        caches.getOrPut(folder) { SimpleCache(folder, NoOpCacheEvictor(), databaseProvider) }
+      }
+    if (preferences.downloadFolderUid != cache.uid) {
+      runBlocking {
+        preferencesStore.updateData { it.copy(downloadFolderUid = cache.uid) }
+      }
+    }
+    return cache
   }
+
+  fun releaseCaches() {
+    val open =
+      synchronized(caches) {
+        val values = caches.values.toList()
+        caches.clear()
+        values
+      }
+    open.forEach(SimpleCache::release)
+  }
+
+  suspend fun moveCache(
+    from: File,
+    to: File,
+    expectedUid: Long?,
+  ): Boolean =
+    withContext(Dispatchers.IO) {
+      releaseCaches()
+      try {
+        DownloadFolderMigration.move(from, to, expectedUid)
+        true
+      } catch (e: IOException) {
+        Logger.w(e, "Could not move the downloads")
+        false
+      }
+    }
 
   /**
    * product: Plays what was downloaded and streams the rest. Streaming doesn't write to the cache,
@@ -101,12 +146,6 @@ internal class AudiobookshelfMedia(
       CacheDataSource.Factory().setCache(cache).setUpstreamDataSourceFactory(upstream),
       executor,
     )
-  }
-
-  // guard: removals while the SD card is missing leave their files on it
-  fun clearCache() {
-    val cache = cache() ?: return
-    cache.keys.forEach(cache::removeResource)
   }
 }
 

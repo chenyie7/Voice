@@ -38,7 +38,8 @@ class AudiobookshelfSettingsViewModel(
   private var libraries by mutableStateOf<List<LibraryViewState>?>(null)
   private var librariesUnavailable by mutableStateOf(false)
   private var confirmSignOut by mutableStateOf(false)
-  private var confirmStorage by mutableStateOf<DownloadStorage?>(null)
+  private var confirmStorage by mutableStateOf<StorageChange?>(null)
+  private var storageError by mutableStateOf(false)
   private var signedOut = false
 
   @Composable
@@ -83,7 +84,8 @@ class AudiobookshelfSettingsViewModel(
           )
         },
       downloadOverMobileData = downloadOverMobileData,
-      storage = storage?.takeIf { it.sdCardPresent || it.chosen == DownloadStorage.SdCard },
+      storage = storage,
+      storageError = storageError,
       confirmStorage = confirmStorage,
       confirmSignOut = confirmSignOut,
     )
@@ -123,24 +125,40 @@ class AudiobookshelfSettingsViewModel(
   }
 
   internal fun onStorageSelect(storage: DownloadStorage) {
+    requestStorageChange(StorageChange(storage))
+  }
+
+  internal fun onCustomFolderSelect(folder: String) {
+    requestStorageChange(StorageChange(DownloadStorage.Custom, folder))
+  }
+
+  private fun requestStorageChange(change: StorageChange) {
+    storageError = false
     scope.launch {
       val current = downloads.storage.first()
-      if (current.chosen == storage) return@launch
-      // guard: while the SD card is missing its downloads don't show, but a switch removes them
+      val same =
+        current.chosen == change.storage &&
+          (change.storage != DownloadStorage.Custom || current.customFolder == change.customFolder)
+      if (same) return@launch
+      // guard: while the SD card is missing its downloads don't show, but a switch still moves
       if (!current.sdCardMissing && downloads.books.first().isEmpty()) {
-        downloads.setStorage(storage)
+        applyStorage(change)
       } else {
-        confirmStorage = storage
+        confirmStorage = change
       }
     }
   }
 
   internal fun onConfirmStorage() {
-    val storage = confirmStorage ?: return
+    val change = confirmStorage ?: return
     confirmStorage = null
     scope.launch {
-      downloads.setStorage(storage)
+      applyStorage(change)
     }
+  }
+
+  private suspend fun applyStorage(change: StorageChange) {
+    storageError = !downloads.setStorage(change.storage, change.customFolder)
   }
 
   internal fun onDismissStorage() {
@@ -207,7 +225,8 @@ internal data class AudiobookshelfSettingsViewState(
   val downloads: List<DownloadViewState> = emptyList(),
   val downloadOverMobileData: Boolean,
   val storage: DownloadStorageState? = null,
-  val confirmStorage: DownloadStorage? = null,
+  val storageError: Boolean = false,
+  val confirmStorage: StorageChange? = null,
   val confirmSignOut: Boolean,
 ) {
   val selectedLibraryIds: List<String>
@@ -219,6 +238,11 @@ internal data class DownloadViewState(
   val name: String,
   val cover: String?,
   val state: BookDownloadState,
+)
+
+internal data class StorageChange(
+  val storage: DownloadStorage,
+  val customFolder: String? = null,
 )
 
 internal data class LibraryViewState(

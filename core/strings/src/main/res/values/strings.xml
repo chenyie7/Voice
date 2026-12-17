@@ -85,6 +85,8 @@
     <string name="audiobookshelf.settings.downloads.used">%s on this device</string>
     <!-- How much storage the downloaded server books take when they are saved on the SD card. %s is a size like 1.2 GB. -->
     <string name="audiobookshelf.settings.downloads.used_sd_card">%s on the SD card</string>
+    <!-- How much storage the downloaded server books take when they are saved in a folder the listener chose. %s is a size like 1.2 GB. -->
+    <string name="audiobookshelf.settings.downloads.used_folder">%s in the chosen folder</string>
     <!-- Title of the section where the listener picks which libraries of the server show up in Voice. -->
     <string name="audiobookshelf.settings.libraries">Libraries</string>
     <!-- Switch that lets books download over mobile data, not only over Wi-Fi. -->
@@ -97,14 +99,20 @@
     <string name="audiobookshelf.settings.sign_out">Sign out</string>
     <!-- Shown under the server address. %s is the username. -->
     <string name="audiobookshelf.settings.signed_in_as">Signed in as %s</string>
-    <!-- Label of the choice where downloaded server books are saved: on the phone or on the SD card. -->
+    <!-- Label of the choice where downloaded server books are saved: on the phone, on the SD card or in a chosen folder. -->
     <string name="audiobookshelf.settings.storage">Save downloads to</string>
     <!-- Shown under the storage choice when the SD card is chosen but not in the phone. -->
     <string name="audiobookshelf.settings.storage.missing">SD card not found</string>
     <!-- Option of the storage choice: downloads are saved on the phone itself. -->
     <string name="audiobookshelf.settings.storage.phone">Phone</string>
+    <!-- Option of the storage choice: downloads are saved in a folder the listener chose. -->
+    <string name="audiobookshelf.settings.storage.custom_folder">Folder</string>
     <!-- Option of the storage choice: downloads are saved on the removable SD card. -->
     <string name="audiobookshelf.settings.storage.sd_card">SD card</string>
+    <!-- Shown under the storage choice when the chosen folder can't take the downloads. -->
+    <string name="audiobookshelf.settings.storage.failed">Can\'t use this folder. Choose an empty folder or a Voice download folder.</string>
+    <!-- Shown when the listener didn't allow all files access, which Voice needs to save downloads in a chosen folder. -->
+    <string name="audiobookshelf.settings.storage.permission_denied">Allow all files access to choose a download folder</string>
     <!-- Button next to the offline status that tries to reach the server again. -->
     <string name="audiobookshelf.settings.try_again">Try again</string>
     <!-- Message of the sheet that confirms signing out: the books of the server and their downloads are removed from the device, the listening progress stays on the server. -->
@@ -119,11 +127,11 @@
     <string name="audiobookshelf.status.offline">Can\'t reach the server right now. Downloaded books still play.</string>
     <!-- Status of the server connection while Voice syncs books and progress with it. -->
     <string name="audiobookshelf.status.syncing">Syncing…</string>
-    <!-- Button of the sheet that confirms changing where downloads are saved. It removes the downloads. -->
+    <!-- Button of the sheet that confirms changing where downloads are saved. It moves the downloads. -->
     <string name="audiobookshelf.storage.switch.confirm">Switch</string>
-    <!-- Message of the sheet that confirms changing where downloads are saved. Voice doesn't move the downloads, it removes them. -->
-    <string name="audiobookshelf.storage.switch.message">Your downloaded books will be removed. They stay on the server, and you can download them again.</string>
-    <!-- Title of the sheet that confirms changing where downloads are saved, between the phone and the SD card. -->
+    <!-- Message of the sheet that confirms changing where downloads are saved. Voice moves the downloads to the new place. -->
+    <string name="audiobookshelf.storage.switch.message">Your downloaded books will move to the new place.</string>
+    <!-- Title of the sheet that confirms changing where downloads are saved. -->
     <string name="audiobookshelf.storage.switch.title">Change where downloads go?</string>
     <!-- Name of the self-hosted audiobook server. Product name, not translated. -->
     <string name="audiobookshelf.title" translatable="false">Audiobookshelf</string>

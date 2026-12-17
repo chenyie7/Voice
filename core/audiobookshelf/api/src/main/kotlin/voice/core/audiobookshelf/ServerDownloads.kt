@@ -21,7 +21,7 @@ interface ServerDownloads {
 
   val storage: Flow<DownloadStorageState>
 
-  suspend fun setStorage(storage: DownloadStorage)
+  suspend fun setStorage(storage: DownloadStorage, customFolder: String? = null): Boolean
 
   suspend fun download(bookId: BookId)
 

@@ -39,6 +39,8 @@ internal data class Preferences(
   val deviceId: String? = null,
   val askedForNotifications: Boolean = false,
   val downloadStorage: DownloadStorage = DownloadStorage.Phone,
+  val customDownloadFolder: String? = null,
+  val downloadFolderUid: Long? = null,
 )
 
 /**

@@ -2,6 +2,7 @@
 
 package voice.features.audiobookshelf.settings
 
+import android.os.Build
 import android.text.format.Formatter
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
@@ -144,6 +145,7 @@ private fun AudiobookshelfSettings() {
     onRetryDownload = viewModel::onRetryDownload,
     onRemoveDownloads = viewModel::onRemoveDownloads,
     onStorageSelect = viewModel::onStorageSelect,
+    onCustomFolderSelect = viewModel::onCustomFolderSelect,
     onConfirmStorage = viewModel::onConfirmStorage,
     onDismissStorage = viewModel::onDismissStorage,
     onSignInAgain = viewModel::onSignInAgain,
@@ -164,6 +166,7 @@ private fun AudiobookshelfSettings(
   onRetryDownload: (BookId) -> Unit,
   onRemoveDownloads: () -> Unit,
   onStorageSelect: (DownloadStorage) -> Unit,
+  onCustomFolderSelect: (String) -> Unit,
   onConfirmStorage: () -> Unit,
   onDismissStorage: () -> Unit,
   onSignInAgain: () -> Unit,
@@ -227,6 +230,7 @@ private fun AudiobookshelfSettings(
           onRetryDownload = onRetryDownload,
           onRemoveDownloads = onRemoveDownloads,
           onStorageSelect = onStorageSelect,
+          onCustomFolderSelect = onCustomFolderSelect,
         )
         OutlinedButton(
           onClick = onSignOut,
@@ -260,7 +264,12 @@ private fun AudiobookshelfSettings(
       }
       if (viewState.confirmStorage != null) {
         ConfirmSheet(
-          icon = UiR.drawable.ic_sd_card,
+          icon =
+            if (viewState.confirmStorage.storage == DownloadStorage.Custom) {
+              UiR.drawable.ic_folder
+            } else {
+              UiR.drawable.ic_sd_card
+            },
           title = stringResource(StringsR.string.audiobookshelf_storage_switch_title),
           message = stringResource(StringsR.string.audiobookshelf_storage_switch_message),
           confirm = stringResource(StringsR.string.audiobookshelf_storage_switch_confirm),
@@ -445,8 +454,10 @@ internal fun DownloadsIsland(
   onRetryDownload: (BookId) -> Unit,
   onRemoveDownloads: () -> Unit,
   onStorageSelect: (DownloadStorage) -> Unit,
+  onCustomFolderSelect: (String) -> Unit,
 ) {
   val context = LocalContext.current
+  val pickCustomFolder = rememberCustomDownloadFolderPicker(onCustomFolderSelect)
   val storage = viewState.storage
   Island(title = stringResource(StringsR.string.audiobookshelf_settings_downloads)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -457,10 +468,12 @@ internal fun DownloadsIsland(
         text =
           if (viewState.usedBytes > 0) {
             stringResource(
-              if (storage?.chosen == DownloadStorage.SdCard) {
-                StringsR.string.audiobookshelf_settings_downloads_used_sd_card
-              } else {
-                StringsR.string.audiobookshelf_settings_downloads_used
+              when (storage?.chosen) {
+                DownloadStorage.SdCard ->
+                  StringsR.string.audiobookshelf_settings_downloads_used_sd_card
+                DownloadStorage.Custom ->
+                  StringsR.string.audiobookshelf_settings_downloads_used_folder
+                else -> StringsR.string.audiobookshelf_settings_downloads_used
               },
               Formatter.formatShortFileSize(context, viewState.usedBytes),
             )
@@ -491,7 +504,12 @@ internal fun DownloadsIsland(
     }
     if (storage != null) {
       Spacer(Modifier.height(8.dp))
-      StorageChoice(storage, onStorageSelect)
+      StorageChoice(
+        storage = storage,
+        onSelect = onStorageSelect,
+        onPickFolder = pickCustomFolder,
+        failed = viewState.storageError,
+      )
     }
     Spacer(Modifier.height(8.dp))
     Row(
@@ -528,6 +546,8 @@ internal fun DownloadsIsland(
 private fun StorageChoice(
   storage: DownloadStorageState,
   onSelect: (DownloadStorage) -> Unit,
+  onPickFolder: () -> Unit,
+  failed: Boolean,
 ) {
   Column {
     Row(modifier = Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -547,25 +567,31 @@ private fun StorageChoice(
         }
       }
     }
+    val options = buildList {
+      add(DownloadStorage.Phone to StringsR.string.audiobookshelf_settings_storage_phone)
+      if (storage.sdCardPresent || storage.chosen == DownloadStorage.SdCard) {
+        add(DownloadStorage.SdCard to StringsR.string.audiobookshelf_settings_storage_sd_card)
+      }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        add(DownloadStorage.Custom to StringsR.string.audiobookshelf_settings_storage_custom_folder)
+      }
+    }
     Row(
       modifier = Modifier.fillMaxWidth().selectableGroup(),
       horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
-      val options =
-        listOf(
-          DownloadStorage.Phone to StringsR.string.audiobookshelf_settings_storage_phone,
-          DownloadStorage.SdCard to StringsR.string.audiobookshelf_settings_storage_sd_card,
-        )
       options.forEachIndexed { index, (option, label) ->
         ToggleButton(
           checked = storage.chosen == option,
-          onCheckedChange = { onSelect(option) },
+          onCheckedChange = {
+            if (option == DownloadStorage.Custom) onPickFolder() else onSelect(option)
+          },
           modifier = Modifier.weight(1F).semantics { role = Role.RadioButton },
           shapes =
-            if (index == 0) {
-              ButtonGroupDefaults.connectedLeadingButtonShapes()
-            } else {
-              ButtonGroupDefaults.connectedTrailingButtonShapes()
+            when (index) {
+              0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+              options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+              else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
             },
           colors =
             ToggleButtonDefaults.colors(
@@ -578,6 +604,25 @@ private fun StorageChoice(
           Text(stringResource(label), textAlign = TextAlign.Center)
         }
       }
+    }
+    val customFolder = storage.customFolder
+    if (storage.chosen == DownloadStorage.Custom && customFolder != null) {
+      Spacer(Modifier.height(4.dp))
+      Text(
+        text = customFolder,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+    if (failed) {
+      Spacer(Modifier.height(4.dp))
+      Text(
+        text = stringResource(StringsR.string.audiobookshelf_settings_storage_failed),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.error,
+      )
     }
   }
 }
@@ -822,6 +867,7 @@ private fun AudiobookshelfSettingsPreview() {
       onRetryDownload = {},
       onRemoveDownloads = {},
       onStorageSelect = {},
+      onCustomFolderSelect = {},
       onConfirmStorage = {},
       onDismissStorage = {},
       onSignInAgain = {},

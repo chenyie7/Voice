@@ -65,7 +65,11 @@ internal constructor(
 
   override val storage: SharedFlow<DownloadStorageState> =
     combine(preferencesStore.data, sdCard.present) { preferences, present ->
-        DownloadStorageState(preferences.downloadStorage, present)
+        DownloadStorageState(
+          chosen = preferences.downloadStorage,
+          sdCardPresent = present,
+          customFolder = preferences.customDownloadFolder,
+        )
       }
       .distinctUntilChanged()
       .shareIn(scope, SharingStarted.Eagerly, replay = 1)
@@ -217,12 +221,37 @@ internal constructor(
     }
   }
 
-  override suspend fun setStorage(storage: DownloadStorage) {
-    removeAll()
+  override suspend fun setStorage(storage: DownloadStorage, customFolder: String?): Boolean {
     initialized.first { it }
-    files.first { it.isEmpty() }
-    preferencesStore.updateData { it.copy(downloadStorage = storage) }
-    withContext(Dispatchers.IO) { media.clearCache() }
+    val current = preferencesStore.data.first()
+    val target = media.folder(storage, customFolder) ?: return false
+    val source = media.folder(current.downloadStorage, current.customDownloadFolder)
+    val unfinished = files.value.filterValues { it.state != Download.STATE_COMPLETED }
+    if (unfinished.isNotEmpty()) {
+      withContext(Dispatchers.Main) {
+        unfinished.keys.forEach(downloadManager::removeDownload)
+      }
+      files.first { currentFiles -> unfinished.keys.none { it in currentFiles } }
+    }
+    if (source == null) {
+      if (files.value.isNotEmpty()) {
+        withContext(Dispatchers.Main) { downloadManager.removeAllDownloads() }
+        files.first { it.isEmpty() }
+        notifications.cancelResults()
+      }
+    } else if (source.canonicalFile != target.canonicalFile) {
+      if (!media.moveCache(source, target, current.downloadFolderUid)) return false
+    }
+    preferencesStore.updateData {
+      it.copy(
+        downloadStorage = storage,
+        customDownloadFolder =
+          if (storage == DownloadStorage.Custom) customFolder else it.customDownloadFolder,
+      )
+    }
+    val cache = withContext(Dispatchers.IO) { media.cache() } ?: return false
+    preferencesStore.updateData { it.copy(downloadFolderUid = cache.uid) }
+    return true
   }
 
   override suspend fun shouldAskForNotifications(): Boolean =
