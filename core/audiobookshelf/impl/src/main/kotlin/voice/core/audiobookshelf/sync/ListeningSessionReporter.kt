@@ -197,4 +197,5 @@ private val SUPPORTED_MIME_TYPES =
     "audio/aac",
     "audio/webm",
     "audio/x-matroska",
+    "audio/x-ms-wma",
   )

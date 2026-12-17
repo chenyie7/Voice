@@ -9,6 +9,8 @@ dependencies {
   implementation(projects.core.featureflag)
   implementation(projects.core.sleeptimer.api)
   implementation(projects.core.data.api)
+  implementation(projects.core.asf)
+  implementation(projects.core.ffmpeg)
   implementation(projects.core.search)
   implementation(projects.core.analytics.api)
 

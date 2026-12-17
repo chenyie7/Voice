@@ -12,7 +12,6 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaLibraryService
 import dev.zacsweers.metro.BindingContainer
@@ -22,6 +21,7 @@ import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import voice.core.asf.playbackExtractorsFactory
 import voice.core.data.AUDIOBOOKSHELF_SCHEME
 import voice.core.logging.api.Logger
 import voice.core.playback.Media3AudioOffloadFeatureFlag
@@ -54,7 +54,7 @@ object PlaybackModule {
     // platform: schemes the default data source doesn't know, like the ids of server books, go to
     // the remote one
     val dataSourceFactory = DefaultDataSource.Factory(context, remoteDataSourceFactory)
-    val extractorsFactory = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+    val extractorsFactory = playbackExtractorsFactory()
     return DefaultMediaSourceFactory(dataSourceFactory, extractorsFactory)
   }
 
