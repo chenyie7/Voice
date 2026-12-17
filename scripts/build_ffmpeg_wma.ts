@@ -83,6 +83,8 @@ for (const { abi, arch, cpu, triple, cflags, ldflags } of ABIS) {
   run(join(srcDir, "configure"), args, { cwd: buildDir, inherit: true, check: true });
   run("make", [`-j${cpus().length}`], { cwd: buildDir, inherit: true, check: true });
   run("make", ["install"], { cwd: buildDir, inherit: true, check: true });
+  rmSync(join(outRoot, abi, "share"), { recursive: true, force: true });
+  rmSync(join(outRoot, abi, "lib", "pkgconfig"), { recursive: true, force: true });
   console.log(`Built ${abi}`);
 }
 
