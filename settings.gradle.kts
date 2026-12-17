@@ -67,6 +67,8 @@ include(":core:analytics:noop")
 
 include(":core:analytics:firebase")
 
+include(":core:asf")
+
 include(":core:common")
 
 include(":core:data:api")
